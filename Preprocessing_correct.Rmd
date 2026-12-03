@@ -1,0 +1,221 @@
+---
+title: "Preprocessing"
+output: html_document
+date: "2026-12-03"
+---
+
+```{r}
+library(tidyverse)
+anno <- read_csv("protein_annotation.csv")
+metadata <- read_csv("sample_metadata.csv")
+raw <- read_csv("proteins_npx_raw.csv")
+```
+
+#RAW DATA
+```{r}
+library(dplyr)
+
+#Kopie van raw data:
+raw_combined <- raw
+
+#Alle dubbele ID zoeken:
+dup_groups <- split(anno$protein, anno$olink_id)
+
+dup_groups <- dup_groups[lengths(dup_groups) > 1]
+
+dup_groups
+
+#Voeg alle complementaire eiwitkolommen samen:
+for (g in dup_groups) {
+  stopifnot(length(g) == 2)
+  stopifnot(all(rowSums(!is.na(raw[, g])) <= 1))
+
+  
+  g <- g[order(colMeans(is.na(raw[, g])))]
+
+  raw_combined[[g[1]]] <- coalesce(
+    raw[[g[1]]], raw[[g[2]]]
+  )
+
+  raw_combined[[g[2]]] <- NULL
+}
+```
+
+
+##Controleer resultaat:
+```{r}
+dim(raw_combined)
+
+View(raw_combined)
+```
+
+
+##Histogram maken van meest abundante eiwitten, welke hebben grootste coverage? 
+```{r}
+raw_combined <- raw_combined %>%
+  mutate(across(where(is.character), ~ {
+    x <- trimws(.x)
+    x[x %in% c("", "?", ".", "NA", "N/A", "NULL", "NaN")] <- NA
+    x
+  }))
+missing_protein <- colMeans(
+  is.na(raw_combined[, names(raw_combined) != "sample_kit_id"])
+) * 100
+hist(missing_protein,
+     breaks = seq(0, 100, by = 5),
+     main = "Distribution of missing values per protein",
+     xlab = "Missing values (%)",
+     ylab = "Number of proteins",
+     col = "lightblue",
+     border = "white")
+
+#selecteer alle eiwitten waarvan minder dan 15% missing values aanwezig zijn
+raw_combined <- raw_combined %>%
+  select(sample_kit_id, all_of(
+    names(missing_protein[missing_protein < 15])
+  ))
+hist(unlist(raw_combined[, -1]),
+     breaks = 50,
+     main = "Distribution of protein abundance",
+     xlab = "Protein abundance (NPX)",
+     ylab = "Frequency",
+     col = "lightblue",
+     border = "white")
+#kiezen welke eiwitten we exact gaan nemen (bron)
+proteins_keep <- c(
+  "FCRL6", "FCRL3", "KLRD1", "GZMH",
+  "CXCL9", "CXCL10", "GNLY", "CD70",
+  "SLAMF7", "LY9", "KIR2DL3", "HLA-DRA",
+
+  "CXCL11", "CXCL13", "CCL2", "CCL3",
+  "CCL4", "CCL5", "CCL11", "CCL17",
+  "CCL19", "CCL20", "CCL21", "CCL22",
+
+  "IFNG", "IL10", "IL15", "IL18", "IL1B",
+  "IL12B", "IL7", "IL18BP", "CSF1", "CSF3",
+
+  "CD4", "CD8A", "CD27", "CD28", "CD5",
+  "CD6", "CD69", "CD160", "CD244", "CD48",
+  "CD58", "CD40", "CD40LG",
+
+  "GZMA", "GZMB", "FAS", "FASLG",
+  "CASP2", "TRAF2",
+
+  "PDCD1", "CD274", "LAG3", "HAVCR2",
+  "TNFRSF4", "TNFRSF9", "TNFRSF14", "ADGRG1",
+
+  "IL2RA", "IL2RB", "IL15RA", "IL7R",
+  "IFNGR1", "IFNGR2", "HLA-E", "TRIM21",
+  "CD163"
+)
+raw_combined <- raw_combined %>%
+  select(sample_kit_id, all_of(proteins_keep))
+raw_combined
+```
+
+Moeten we van deze long data naar wide data gaan?
+
+#METADATA
+```{r}
+meta <- metadata %>%
+  select(sample_kit_id,
+         subject.subjectGuid,
+         subject.ageGroup,
+         subject.ageAtFirstDraw,
+         subject.biologicalSex,
+         cmv_status,
+         olink_batch_id,
+         olink_plate_id,
+         sample.visitName) %>%
+  filter(subject.ageGroup == "Young Adult")
+names(meta) <- c("sample_kit_id", "donor_nr",
+                 "age_group", "age_first_draw", "sex",
+                 "cmv_status", "olink_batch_id","olink_plate_id", "visit")
+meta
+```
+
+##Merge metadata with raw data
+```{r}
+data_merged <- merge(meta, raw_combined,
+              by = "sample_kit_id")
+data_merged
+```
+
+#STANDARDISATION
+
+```{r}
+data_before_stand <- data_merged
+
+# Standardise
+data_merged[, proteins_keep] <- scale(data_merged[, proteins_keep])
+
+# Compare boxplots
+par(mfrow = c(1, 2), mar = c(8, 4, 3, 1))   # (par) aan: twee plots naast elkaar
+
+boxplot(data_before_stand[, proteins_keep],
+        las = 2,
+        main = "Before standardisation",
+        ylab = "NPX",
+        outline = FALSE)
+
+boxplot(data_merged[, proteins_keep],
+        las = 2,
+        main = "After z-score standardisation",
+        ylab = "Z-score",
+        outline = FALSE)
+
+par(mfrow = c(1, 1))    # uit: terug naar één plot per venster
+```
+
+#PCA
+```{r}
+sum(is.na(data_merged[, proteins_keep]))  #PCA kan niet verderwerken met NA, dus nog eens checken
+
+pca <- prcomp(data_merged[, proteins_keep],
+              center = FALSE,
+              scale. = FALSE)
+summary(pca)    #bekijken hoeveel info elke principal component verklaart
+plot(pca, type = "l", ann = FALSE)
+title(main = "Principal Component Analysis",
+      xlab = "Dimensions",
+      ylab = "Variance")
+
+pca_scores <- as.data.frame(pca$x)  #PCA scores koppelen aan metadata
+
+pca_scores$cmv <- data_merged$cmv
+pca_scores$sex <- data_merged$sex
+pca_scores$batch <- data_merged$batch
+pca_scores$plate <- data_merged$olink_plate_id
+pca_scores
+
+library(ggplot2)
+
+```
+
+
+```{r}
+
+
+par(mfrow = c(2, 3))
+
+for (i in seq(1, 9, by = 2)) {
+
+  plot(pca$x[, i], pca$x[, i+1],
+       xlab = paste0("PC", i),
+       ylab = paste0("PC", i+1),
+       main = paste0("PC", i, " vs PC", i+1),
+       pch = 19,
+       col = ifelse(data_merged$cmv == "Positive",
+                    "red", "steelblue"))
+
+  legend("topright",
+         legend = c("CMV+", "CMV-"),
+         col = c("red", "steelblue"),
+         pch = 19,
+         cex = 0.7)
+}
+
+par(mfrow = c(1, 1))
+```
+
+
