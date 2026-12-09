@@ -6,9 +6,9 @@ date: "2026-12-03"
 
 ```{r}
 library(tidyverse)
-anno <- read_csv("protein_annotation.csv")
-metadata <- read_csv("sample_metadata.csv")
-raw <- read_csv("proteins_npx_raw.csv")
+anno <- read_csv("C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/protein_annotation.csv")
+metadata <- read_csv("C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/sample_metadata.csv")
+raw <- read_csv("C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/proteins_npx_raw.csv")
 ```
 
 #RAW DATA
@@ -37,8 +37,7 @@ for (g in dup_groups) {
     raw[[g[1]]], raw[[g[2]]]
   )
 
-  raw_combined[[g[2]]] <- NULL
-}
+  raw_combined[[g[2]]] <- NULL}
 ```
 
 
@@ -111,13 +110,14 @@ proteins_keep <- c(
 raw_combined <- raw_combined %>%
   select(sample_kit_id, all_of(proteins_keep))
 raw_combined
+write_csv(raw_combined, "C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/raw_combined.csv")
 ```
 
 Moeten we van deze long data naar wide data gaan?
 
 #METADATA
 ```{r}
-meta <- metadata %>%
+meta_processed <- metadata %>%
   select(sample_kit_id,
          subject.subjectGuid,
          subject.ageGroup,
@@ -128,17 +128,19 @@ meta <- metadata %>%
          olink_plate_id,
          sample.visitName) %>%
   filter(subject.ageGroup == "Young Adult")
-names(meta) <- c("sample_kit_id", "donor_nr",
+names(meta_processed) <- c("sample_kit_id", "donor_nr",
                  "age_group", "age_first_draw", "sex",
                  "cmv_status", "olink_batch_id","olink_plate_id", "visit")
-meta
+meta_processed
+write_csv(meta_processed, "C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/meta_processed.csv")
 ```
 
 ##Merge metadata with raw data
 ```{r}
-data_merged <- merge(meta, raw_combined,
+data_merged <- merge(meta_processed, raw_combined,
               by = "sample_kit_id")
 data_merged
+write_csv(data_merged, "C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/data_merged.csv")
 ```
 
 #STANDARDISATION
