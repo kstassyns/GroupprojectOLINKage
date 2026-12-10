@@ -11,6 +11,7 @@ metadata <- read_csv("C:/Users/anais/group project Olink age/GroupprojectOLINKag
 raw <- read_csv("C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/proteins_npx_raw.csv")
 ```
 
+#PART 1
 #RAW DATA
 ```{r}
 library(dplyr)
@@ -113,8 +114,6 @@ raw_combined
 write_csv(raw_combined, "C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/raw_combined.csv")
 ```
 
-Moeten we van deze long data naar wide data gaan?
-
 #METADATA
 ```{r}
 meta_processed <- metadata %>%
@@ -142,7 +141,7 @@ data_merged <- merge(meta_processed, raw_combined,
 data_merged
 write_csv(data_merged, "C:/Users/anais/group project Olink age/GroupprojectOLINKage/data/data_merged.csv")
 ```
-
+#PART 2
 #STANDARDISATION
 
 ```{r}
@@ -184,9 +183,9 @@ title(main = "Principal Component Analysis",
 
 pca_scores <- as.data.frame(pca$x)  #PCA scores koppelen aan metadata
 
-pca_scores$cmv <- data_merged$cmv
+pca_scores$cmv <- data_merged$cmv_status
 pca_scores$sex <- data_merged$sex
-pca_scores$batch <- data_merged$batch
+pca_scores$batch <- data_merged$olink_batch_id
 pca_scores$plate <- data_merged$olink_plate_id
 pca_scores
 
@@ -194,12 +193,28 @@ library(ggplot2)
 
 ```
 
-
+##PCA for CMV status
 ```{r}
-
-
 par(mfrow = c(2, 3))
+for (i in seq(1, 9, by = 2)) {
+  plot(pca$x[, i], pca$x[, i+1],
+       xlab = paste0("PC", i),
+       ylab = paste0("PC", i+1),
+       main = paste0("PC", i, " vs PC", i+1),
+       pch = 19,
+       col = ifelse(data_merged$cmv_status == "Positive",
+                    "red", "steelblue"))
+  legend("topright",
+         legend = c("CMV+", "CMV-"),
+         col = c("red", "steelblue"),
+         pch = 19,
+         cex = 0.7)}
+par(mfrow = c(1, 1))
+```
 
+##PCA for sex
+```{r}
+par(mfrow = c(2, 3))
 for (i in seq(1, 9, by = 2)) {
 
   plot(pca$x[, i], pca$x[, i+1],
@@ -207,17 +222,170 @@ for (i in seq(1, 9, by = 2)) {
        ylab = paste0("PC", i+1),
        main = paste0("PC", i, " vs PC", i+1),
        pch = 19,
-       col = ifelse(data_merged$cmv == "Positive",
+       col = ifelse(data_merged$sex == "Female",
                     "red", "steelblue"))
 
   legend("topright",
-         legend = c("CMV+", "CMV-"),
+         legend = c("Female+", "Male-"),
          col = c("red", "steelblue"),
          pch = 19,
-         cex = 0.7)
-}
-
+         cex = 0.7)}
 par(mfrow = c(1, 1))
+```
+
+##PCA for batch
+```{r}
+#PCA for batch
+pairs_batch <- map_dfr(seq(1, 9, by = 2), function(i) {
+  tibble(
+    comparison = paste0("PC", i, " vs PC", i + 1),
+    x = pca$x[, i],
+    y = pca$x[, i + 1],
+    batch = factor(data_merged$olink_batch_id)
+  )
+})
+
+ggplot(pairs_batch, aes(x = x, y = y, colour = batch)) +
+  geom_point(size = 1.5) +
+  facet_wrap(~ comparison, scales = "free", ncol = 3) +
+  labs(x = NULL, y = NULL, colour = "Batch") +
+  theme_bw() +
+  theme(legend.position = "bottom") +
+  guides(colour = guide_legend(nrow = 1, override.aes = list(size = 3)))
+```
+
+##PCA for plate
+```{r}
+# Per PC-paar een tabel maken en onder elkaar plakken
+pairs_df <- map_dfr(seq(1, 9, by = 2), function(i) {
+  tibble(
+    comparison = paste0("PC", i, " vs PC", i + 1),
+    x = pca$x[, i],
+    y = pca$x[, i + 1],
+    plate = factor(data_merged$olink_plate_id)
+  )
+})
+
+ggplot(pairs_df, aes(x = x, y = y, colour = plate)) +
+  geom_point(size = 1.5) +
+  facet_wrap(~ comparison, scales = "free", ncol = 3) +
+  labs(x = NULL, y = NULL, colour = "Plate") +
+  theme_bw() +
+  theme(
+    legend.position = "bottom",
+    legend.text = element_text(size = 6),
+    legend.key.size = unit(0.3, "cm")
+  ) +
+  guides(colour = guide_legend(nrow = 6, override.aes = list(size = 2)))
+```
+##Linear regression for multivariate testing
+```{r}
+#takes all samples from patients on first visit, so before any vaccination to avoid influence of vaccination on the proteins
+data_baseline <- subset(data_merged,
+                        visit == "Flu Year 1 Day 0")
+
+dim(data_baseline)
+
+length(unique(data_baseline$donor_nr))
+
+table(data_baseline$cmv_status)
+
+#5 most relevant proteins for CMV
+#FCRL6
+lm_FCRL6 <- lm(FCRL6 ~ cmv_status + sex, data = data_baseline)
+summary(lm_FCRL6)
+
+#KLRD1
+lm_KLRD1 <- lm(KLRD1 ~ cmv_status + sex, data = data_baseline)
+summary(lm_KLRD1)
+
+#GZMH, na correctie zal deze misschien net boven 0,05 valt 
+lm_GZMH <- lm(GZMH ~ cmv_status + sex, data = data_baseline)
+summary(lm_GZMH)
+
+#CXCL9
+lm_CXCL9 <- lm(CXCL9 ~ cmv_status + sex, data = data_baseline)
+summary(lm_CXCL9)
+
+#CXCl10
+lm_CXCL10 <- lm(CXCL10 ~ cmv_status + sex, data = data_baseline)
+summary(lm_CXCL10)
+
+
+```
+the 4 diagnostic plots next to each other of all 5 proteins
+```{r}
+par(mfrow = c(2, 2))
+plot(lm_FCRL6)
+```
+```{r}
+par(mfrow = c(2, 2))
+plot(lm_KLRD1)
+```
+```{r}
+par(mfrow = c(2, 2))
+plot(lm_GZMH)
+```
+```{r}
+par(mfrow = c(2, 2))
+plot(lm_CXCL9)
+```
+```{r}
+par(mfrow = c(2, 2))
+plot(lm_CXCL10)
+```
+
+
+```{r}
+library(tidyr)
+proteins_selected <- c("FCRL6", "KLRD1", "GZMH", "CXCL9", "CXCL10")
+data_long <- pivot_longer(
+  data_baseline,
+  cols = all_of(proteins_selected),
+  names_to = "Protein",
+  values_to = "Abundance"
+)
+
+ggplot(data_long, aes(x = cmv_status,
+                     y = Abundance,
+                     fill = sex)) +
+  geom_boxplot() +
+  facet_wrap(~ Protein, scales = "free_y", ncol = 3) +
+  theme_bw() +
+  labs(title = "Protein abundance by CMV status and sex",
+       x = "CMV status",
+       y = "Standardized protein abundance",
+       fill = "Sex")
+```
+##correctie voor die twee eiwitten, was optioneel aangezien we die 5 eiwitten getest hadden als exploratie om te zien welke significant waren (adjusted = gecorrigeerd) omdat er een risico is op vals+ zodat... de p waarde is hierbij aangepast
+```{r}
+p_cmv <- c(0.243, 0.1682, 0.02560, 0.256, 0.687)
+
+p_sex <- c(0.461, 0.0027, 0.20506, 0.315, 0.558)
+
+p_cmv_adj <- p.adjust(p_cmv, method = "BH")
+
+p_sex_adj <- p.adjust(p_sex, method = "BH")
+
+results <- data.frame(
+  Protein = proteins_selected,
+  p_cmv = p_cmv,
+  p_cmv_adj = p_cmv_adj,
+  p_sex = p_sex,
+  p_sex_adj = p_sex_adj
+)
+
+results
+```
+=> we zien dat voor GZMH de p waarde niet meer significant is voor CMV(0.128), voor KLRD1 is deze wel nog significant voor geslacht (0.01350)
+
+
+#PART 3
+#MULTIPLE TESTING STUDY
+
+##T-test
+```{r}
+
 ```
 
 
