@@ -475,7 +475,7 @@ ggplot(cmv_results, aes(x = estimate, y = -log10(p.value), colour = significant)
 
 X-axis shows estimated CMV+ vs CMV- differences, y-axis puts smaller p-values higher in graph: how higher, the smaller the raw p-value.
 
-####Sort all proteins according to adjusted p-value and display name, estimated effect size, lower and upper confidence interval bounds, raw p-value and adjusted p-value for each protein.
+#### Sort all proteins according to adjusted p-value and display name, estimated effect size, lower and upper confidence interval bounds, raw p-value and adjusted p-value for each protein.
 
 ```{r}
 cmv_results %>%
