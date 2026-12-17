@@ -18,17 +18,17 @@ raw <- read_csv("C:/Users/anais/group project Olink age/GroupprojectOLINKage/dat
 ```{r}
 library(dplyr)
 
-#Kopie van raw data:
+#copy of raw data:
 raw_combined <- raw
 
-#Alle dubbele ID zoeken:
+#look for double ID:
 dup_groups <- split(anno$protein, anno$olink_id)
 
 dup_groups <- dup_groups[lengths(dup_groups) > 1]
 
 dup_groups
 
-#Voeg alle complementaire eiwitkolommen samen:
+#merge all complementary protein columns together:
 for (g in dup_groups) {
   stopifnot(length(g) == 2)
   stopifnot(all(rowSums(!is.na(raw[, g])) <= 1))
@@ -43,7 +43,7 @@ for (g in dup_groups) {
   raw_combined[[g[2]]] <- NULL}
 ```
 
-### Check resultaat:
+### Check result:
 
 ```{r}
 dim(raw_combined)
@@ -83,6 +83,11 @@ hist(unlist(raw_combined[, -1]), breaks = 50, #all columns except first and puts
      ylab = "Frequency",
      col = "lightblue",
      border = "white")
+
+sum(missing_protein < 15)    #number of proteins kept
+sum(missing_protein >= 15)   #number of proteins removed
+length(missing_protein)      #total number of proteins
+
 
 #choose which proteins we will work with (literature)
 proteins_keep <- c( #makes vector of names
